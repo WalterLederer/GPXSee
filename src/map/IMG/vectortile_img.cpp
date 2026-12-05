@@ -1,6 +1,68 @@
 #include "vectortile_img.h"
+#include <algorithm>
 
 using namespace IMG;
+
+std::atomic<quint64> VectorTile::_diagnosticSubdivisions{0};
+std::atomic<quint64> VectorTile::_diagnosticPolygons{0};
+std::atomic<quint64> VectorTile::_diagnosticLines{0};
+std::atomic<quint64> VectorTile::_diagnosticPoints{0};
+std::atomic<int> VectorTile::_diagnosticFallbackBits{-1};
+std::atomic<int> VectorTile::_diagnosticFallbackLevel{-1};
+
+void VectorTile::resetDiagnostics()
+{
+	_diagnosticSubdivisions = 0;
+	_diagnosticPolygons = 0;
+	_diagnosticLines = 0;
+	_diagnosticPoints = 0;
+	_diagnosticFallbackBits = -1;
+	_diagnosticFallbackLevel = -1;
+}
+
+quint64 VectorTile::diagnosticSubdivisions() {return _diagnosticSubdivisions.load();}
+quint64 VectorTile::diagnosticPolygons() {return _diagnosticPolygons.load();}
+quint64 VectorTile::diagnosticLines() {return _diagnosticLines.load();}
+quint64 VectorTile::diagnosticPoints() {return _diagnosticPoints.load();}
+int VectorTile::diagnosticFallbackBits() {return _diagnosticFallbackBits.load();}
+int VectorTile::diagnosticFallbackLevel() {return _diagnosticFallbackLevel.load();}
+
+static QList<SubDiv*> findSubdivisions(TREFile *tre, QFile *file,
+  const RectC &rect, const Zoom &zoom)
+{
+	QList<SubDiv*> result = tre->subdivs(file, rect, zoom);
+	if (!result.isEmpty())
+		return result;
+
+	QVector<Zoom> levels = tre->zooms();
+	if (levels.isEmpty())
+		return result;
+
+	std::stable_sort(levels.begin(), levels.end(), [&zoom](const Zoom &left,
+	  const Zoom &right) {
+		const int leftDistance = qAbs(static_cast<int>(left.bits())
+		  - static_cast<int>(zoom.bits()));
+		const int rightDistance = qAbs(static_cast<int>(right.bits())
+		  - static_cast<int>(zoom.bits()));
+		if (leftDistance != rightDistance)
+			return leftDistance < rightDistance;
+		return left.bits() > right.bits();
+	});
+
+	for (int i = 0; i < levels.size(); i++) {
+		const Zoom &candidate = levels.at(i);
+		if (candidate.bits() == zoom.bits()
+		  && candidate.level() == zoom.level())
+			continue;
+		QList<SubDiv*> candidateResult = tre->subdivs(file, rect, candidate);
+		if (!candidateResult.isEmpty()) {
+			VectorTile::_diagnosticFallbackBits = candidate.bits();
+			VectorTile::_diagnosticFallbackLevel = candidate.level();
+			return candidateResult;
+		}
+	}
+	return result;
+}
 
 static void copyPolys(const RectC &rect, const QList<MapData::Poly> *src,
   QList<MapData::Poly> *dst)
@@ -125,6 +187,8 @@ void VectorTile::polys(QFile *file, const RectC &rect, const Zoom &zoom,
   QList<MapData::Poly> *polygons, QList<MapData::Poly> *lines,
   MapData::PolyCache *cache, QMutex *cacheLock)
 {
+	const int polygonStart = polygons->size();
+	const int lineStart = lines ? lines->size() : 0;
 	SubFile::Handle *rgnHdl = 0, *lblHdl = 0, *netHdl = 0, *nodHdl = 0,
 	  *nodHdl2 = 0;
 
@@ -148,7 +212,8 @@ void VectorTile::polys(QFile *file, const RectC &rect, const Zoom &zoom,
 		}
 	}
 
-	QList<SubDiv*> subdivs = _tre->subdivs(file, rect, zoom);
+	QList<SubDiv*> subdivs = findSubdivisions(_tre, file, rect, zoom);
+	_diagnosticSubdivisions.fetch_add(static_cast<quint64>(subdivs.size()));
 
 	cacheLock->lock();
 
@@ -208,12 +273,16 @@ void VectorTile::polys(QFile *file, const RectC &rect, const Zoom &zoom,
 	cacheLock->unlock();
 	_lock.unlock();
 
+	_diagnosticPolygons.fetch_add(static_cast<quint64>(polygons->size() - polygonStart));
+	if (lines)
+		_diagnosticLines.fetch_add(static_cast<quint64>(lines->size() - lineStart));
 	delete rgnHdl; delete lblHdl; delete netHdl; delete nodHdl; delete nodHdl2;
 }
 
 void VectorTile::points(QFile *file, const RectC &rect, const Zoom &zoom,
   QList<MapData::Point> *points, MapData::PointCache *cache, QMutex *cacheLock)
 {
+	const int pointStart = points->size();
 	SubFile::Handle *rgnHdl = 0, *lblHdl = 0;
 
 	_lock.lock();
@@ -236,7 +305,8 @@ void VectorTile::points(QFile *file, const RectC &rect, const Zoom &zoom,
 		}
 	}
 
-	QList<SubDiv*> subdivs = _tre->subdivs(file, rect, zoom);
+	QList<SubDiv*> subdivs = findSubdivisions(_tre, file, rect, zoom);
+	_diagnosticSubdivisions.fetch_add(static_cast<quint64>(subdivs.size()));
 
 	cacheLock->lock();
 
@@ -276,6 +346,7 @@ void VectorTile::points(QFile *file, const RectC &rect, const Zoom &zoom,
 	cacheLock->unlock();
 	_lock.unlock();
 
+	_diagnosticPoints.fetch_add(static_cast<quint64>(points->size() - pointStart));
 	delete rgnHdl; delete lblHdl;
 }
 
