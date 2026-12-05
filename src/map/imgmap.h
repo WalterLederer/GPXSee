@@ -22,6 +22,7 @@ public:
 
 	QRectF bounds() {return _bounds;}
 	RectC llBounds() {return _data.first()->bounds();}
+	const QVector<IMG::Zoom> &zoomLevels() const {return _data.first()->zoomLevels();}
 
 	int zoom() const {return _zoom;}
 	void setZoom(int zoom);
