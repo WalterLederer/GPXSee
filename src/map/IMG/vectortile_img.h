@@ -1,6 +1,8 @@
 #ifndef IMG_VECTORTILE_H
 #define IMG_VECTORTILE_H
 
+#include <atomic>
+
 #include "trefile.h"
 #include "rgnfile.h"
 #include "lblfile.h"
@@ -27,6 +29,20 @@ public:
 	const RectC &bounds() const {return _tre->bounds();}
 	QVector<Zoom> zooms() const {return _tre->zooms();}
 	bool hasDem() const {return _dem != 0;}
+	static void resetDiagnostics();
+	static quint64 diagnosticSubdivisions();
+	static quint64 diagnosticPolygons();
+	static quint64 diagnosticLines();
+	static quint64 diagnosticPoints();
+	static int diagnosticFallbackBits();
+	static int diagnosticFallbackLevel();
+
+	static std::atomic<quint64> _diagnosticSubdivisions;
+	static std::atomic<quint64> _diagnosticPolygons;
+	static std::atomic<quint64> _diagnosticLines;
+	static std::atomic<quint64> _diagnosticPoints;
+	static std::atomic<int> _diagnosticFallbackBits;
+	static std::atomic<int> _diagnosticFallbackLevel;
 
 	SubFile *file(SubFile::Type type);
 
