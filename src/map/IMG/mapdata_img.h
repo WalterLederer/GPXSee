@@ -93,6 +93,7 @@ public:
 	const QString &name() const {return _name;}
 	const RectC &bounds() const {return _bounds;}
 	const Range &zooms() const {return _zoomLevels;}
+	const QVector<Zoom> &zoomLevels() const {return _zooms;}
 	const SubFile *typ() const {return _typ;}
 	void polys(QFile *file, const RectC &rect, int bits, QList<Poly> *polygons,
 	  QList<Poly> *lines);
