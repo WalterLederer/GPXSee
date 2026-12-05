@@ -162,7 +162,7 @@ bool TREFile::load(QFile *file, int idx)
 	SubDivTree *tree = new SubDivTree();
 	const MapLevel &level = _levels.at(idx);
 
-	_subdivs.insert(level.level, tree);
+	_subdivs.insert(idx, tree);
 
 	quint32 skip = 0;
 	for (int i = 0; i < idx; i++)
@@ -296,10 +296,10 @@ const TREFile::SubDivTree *TREFile::subdivs(QFile *file, const Zoom &zoom)
 	if (idx < 0)
 		return 0;
 
-	if (!_subdivs.contains(_levels.at(idx).level) && !load(file, idx))
+	if (!_subdivs.contains(idx) && !load(file, idx))
 		return 0;
 
-	return _subdivs.value(_levels.at(idx).level);
+	return _subdivs.value(idx);
 }
 
 static bool cb(SubDiv *subdiv, void *context)
